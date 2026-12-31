@@ -1,17 +1,13 @@
 <!doctype html>
 <html lang="zh-CN">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#f7f0dc">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Dye Bloom">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
 <link rel="icon" href="flower-192.png">
 <title>Dye Bloom</title>
 <style>
-body { margin:0; overflow:hidden; touch-action:none; background:#f7f0dc; color:#164f43; text-align:center }
-canvas { display:block; outline:none }
+body { margin:0; overflow:hidden; background:#f7f0dc; color:#164f43; text-align:center }
+canvas { display:block; position:fixed; inset:0; outline:none; touch-action:none }
 html:fullscreen { background:#f7f0dc }
 main { position:fixed; inset:0; overflow:auto; touch-action:pan-y; background:radial-gradient(ellipse at 50% 33%,#fffdf1,#f7f0dc 61%,#c9dfd0); display:flex }
 section { margin:auto; padding:24px 16px; width:min(90%,360px) }
@@ -19,9 +15,7 @@ img { width:clamp(68px,17vh,135px); border-radius:28%; box-shadow:0 0 0 2px #fff
 h1 { font:normal clamp(30px,6vh,44px) Georgia,serif; letter-spacing:.06em; margin:4vh 0 5vh }
 button { cursor:pointer; color:#fff8dd; font-size:18px; letter-spacing:.15em; background:#176453; padding:15px 44px; border-radius:36px; border:2px solid #ecd194; box-shadow:0 5px 16px #23584b2b }
 button:disabled { opacity:.72; cursor:wait }
-small, p { display:block; font:14px/1.7 system-ui; margin:18px auto 0 }
-details { margin-top:18px; font:15px system-ui }
-summary { cursor:pointer }
+small { display:block; font:14px/1.7 system-ui; margin:18px auto 0 }
 </style>
 <canvas id="canvas" tabindex="0" inert></canvas>
 <main>
@@ -30,29 +24,33 @@ summary { cursor:pointer }
   <h1>Dye Bloom</h1>
   <button id="start" disabled>正在加载…</button>
   <small id="note" role="status">首次加载需要一点时间</small>
-  <details><summary>添加到主屏幕</summary>
-   <p>iPhone：用 Safari 打开，轻点「分享」→「添加到主屏幕」，如有提示，请开启「作为网页 App 打开」。</p>
-   <p>安卓：用 Chrome 打开，在菜单中选择「添加到主屏幕」或「安装应用」。</p>
-   <p id="offline"></p>
-  </details>
  </section>
 </main>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 7658216, "index.wasm": 39514754}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 0, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 7658216, "index.wasm": 39514754}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
 const start = document.querySelector('#start');
 const note = document.querySelector('#note');
 const canvas = document.querySelector('canvas');
 const root = document.documentElement;
-const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-if (installed) document.querySelector('details').remove();
-const offline = document.querySelector('#offline');
+const viewport = window.visualViewport;
+function fitCanvas() {
+  const w = Math.round(viewport?.width || innerWidth);
+  const h = Math.round(viewport?.height || innerHeight);
+  const scale = window.devicePixelRatio || 1;
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  if (canvas.width !== Math.round(w*scale)) canvas.width = Math.round(w*scale);
+  if (canvas.height !== Math.round(h*scale)) canvas.height = Math.round(h*scale);
+}
+fitCanvas();
+viewport?.addEventListener('resize',fitCanvas);
+window.addEventListener('resize',fitCanvas);
+window.addEventListener('pageshow',fitCanvas);
 function cacheGame() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'})
-    .then(() => navigator.serviceWorker.ready)
-    .then(() => { if (offline) offline.textContent = '已缓存，可离线游玩。'; })
-    .catch(() => { if (offline) offline.textContent = '离线缓存不可用，请联网游玩。'; });
+    .catch(error => console.warn(error));
 }
 async function boot() {
   const missing = Engine.getMissingFeatures({threads:false});
@@ -76,14 +74,17 @@ async function boot() {
   start.textContent = '点击开始';
   const fullscreen = document.fullscreenEnabled ? root.requestFullscreen :
     document.webkitFullscreenEnabled && root.webkitRequestFullscreen;
-  note.textContent = fullscreen && !installed ? '开始时将尝试进入全屏' : '轻触花枝，旋转花朵';
+  note.textContent = '轻触花枝，旋转花朵';
+  if (/iPhone/.test(navigator.userAgent) && /Version\/.*Safari/.test(navigator.userAgent)) {
+    note.textContent = '可在 Safari 页面菜单中隐藏工具栏';
+  }
   start.onclick = () => {
     if (audio?.state === 'suspended') audio.resume().catch(() => {});
     canvas.inert = false;
     canvas.focus();
     document.querySelector('main').remove();
     if (fullscreen && !document.fullscreenElement) {
-      try { fullscreen.call(root)?.catch(() => {}); } catch {}
+      try { fullscreen.call(root,{navigationUI:'hide'})?.catch(fitCanvas); } catch { fitCanvas(); }
     }
   };
 }
