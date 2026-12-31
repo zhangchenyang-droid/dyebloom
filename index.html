@@ -6,7 +6,7 @@
 <link rel="icon" href="flower-192.png">
 <title>Dye Bloom</title>
 <style>
-body { margin:0; overflow:hidden; background:#f7f0dc; color:#164f43; text-align:center }
+html, body { margin:0; height:100%; overflow:hidden; background:#f7f0dc; color:#164f43; text-align:center }
 canvas { display:block; position:fixed; inset:0; outline:none; touch-action:none }
 html:fullscreen { background:#f7f0dc }
 main { position:fixed; inset:0; overflow:auto; touch-action:pan-y; background:radial-gradient(ellipse at 50% 33%,#fffdf1,#f7f0dc 61%,#c9dfd0); display:flex }
@@ -15,10 +15,12 @@ img { width:clamp(68px,17vh,135px); border-radius:28%; box-shadow:0 0 0 2px #fff
 h1 { font:normal clamp(30px,6vh,44px) Georgia,serif; letter-spacing:.06em; margin:4vh 0 5vh }
 button { cursor:pointer; color:#fff8dd; font-size:18px; letter-spacing:.15em; background:#176453; padding:15px 44px; border-radius:36px; border:2px solid #ecd194; box-shadow:0 5px 16px #23584b2b }
 button:disabled { opacity:.72; cursor:wait }
+#fullscreen { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right)); padding:10px 16px; background:#fff9e7; color:#164f43; font-size:15px; box-shadow:none }
 small { display:block; font:14px/1.7 system-ui; margin:18px auto 0 }
 </style>
 <canvas id="canvas" tabindex="0" inert></canvas>
 <main>
+ <button id="fullscreen">全屏</button>
  <section>
   <img src="flower-192.png" alt="">
   <h1>Dye Bloom</h1>
@@ -33,6 +35,30 @@ const start = document.querySelector('#start');
 const note = document.querySelector('#note');
 const canvas = document.querySelector('canvas');
 const root = document.documentElement;
+const toggle = document.querySelector('#fullscreen');
+let choseMode = false;
+function inFullscreen() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+function syncFullscreen() {
+  toggle.textContent = inFullscreen() ? '退出全屏' : '全屏';
+  fitCanvas();
+}
+async function changeMode() {
+  const exit = inFullscreen();
+  const action = exit ? document.exitFullscreen || document.webkitExitFullscreen :
+    root.requestFullscreen || root.webkitRequestFullscreen;
+  try {
+    if (!action) throw Error('Fullscreen unavailable');
+    await action.call(exit ? document : root);
+    syncFullscreen();
+  } catch {
+    if (!exit) note.textContent = '当前浏览器未开放全屏，可直接开始游戏。';
+  }
+}
+toggle.onclick = () => { choseMode = true; changeMode(); };
+document.addEventListener('fullscreenchange',syncFullscreen);
+document.addEventListener('webkitfullscreenchange',syncFullscreen);
 const viewport = window.visualViewport;
 function fitCanvas() {
   const w = Math.round(viewport?.width || innerWidth);
@@ -72,20 +98,13 @@ async function boot() {
   cacheGame();
   start.disabled = false;
   start.textContent = '点击开始';
-  const fullscreen = document.fullscreenEnabled ? root.requestFullscreen :
-    document.webkitFullscreenEnabled && root.webkitRequestFullscreen;
-  note.textContent = '轻触花枝，旋转花朵';
-  if (/iPhone/.test(navigator.userAgent) && /Version\/.*Safari/.test(navigator.userAgent)) {
-    note.textContent = '可在 Safari 页面菜单中隐藏工具栏';
-  }
+  if (note.textContent === '首次加载需要一点时间') note.textContent = '轻触花枝，旋转花朵';
   start.onclick = () => {
+    if (!choseMode && !inFullscreen()) changeMode();
     if (audio?.state === 'suspended') audio.resume().catch(() => {});
     canvas.inert = false;
     canvas.focus();
     document.querySelector('main').remove();
-    if (fullscreen && !document.fullscreenElement) {
-      try { fullscreen.call(root,{navigationUI:'hide'})?.catch(fitCanvas); } catch { fitCanvas(); }
-    }
   };
 }
 boot().catch(error => {
