@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f7f0dc">
+<link rel="icon" href="flower-192.png">
+<title>Dye Bloom</title>
+<style>
+html, body { margin:0; height:100%; overflow:hidden; background:#f7f0dc; color:#164f43; text-align:center }
+canvas { display:block; position:fixed; inset:0; outline:none; touch-action:none }
+html:fullscreen { background:#f7f0dc }
+main { position:fixed; inset:0; overflow:auto; touch-action:pan-y; background:radial-gradient(ellipse at 50% 33%,#fffdf1,#f7f0dc 61%,#c9dfd0); display:flex }
+section { margin:auto; padding:24px 16px; width:min(90%,360px) }
+img { width:clamp(68px,17vh,135px); border-radius:28%; box-shadow:0 0 0 2px #fff9db,0 0 0 3px #cca65d,0 12px 32px #36675130 }
+h1 { font:normal clamp(30px,6vh,44px) Georgia,serif; letter-spacing:.06em; margin:4vh 0 5vh }
+button { cursor:pointer; color:#fff8dd; font-size:18px; letter-spacing:.15em; background:#176453; padding:15px 44px; border-radius:36px; border:2px solid #ecd194; box-shadow:0 5px 16px #23584b2b }
+button:disabled { opacity:.72; cursor:wait }
+#actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap }
+#actions button { padding:13px 20px; font-size:16px }
+#fullscreen { background:#fff9e7; color:#164f43; box-shadow:none }
+body > #fullscreen { position:fixed; z-index:2; top:max(4px,env(safe-area-inset-top)); right:max(6px,env(safe-area-inset-right)); padding:6px 10px; font-size:13px; letter-spacing:0 }
+#message { position:fixed; z-index:3; top:18%; left:50%; transform:translateX(-50%); width:max-content; max-width:80vw; padding:10px 16px; border-radius:12px; background:#164f43; color:white; pointer-events:none; font:14px/1.5 system-ui }
+@media (orientation:landscape) and (max-height:450px) {
+  section { padding:10px 16px }
+  h1 { font-size:25px; margin:8px 0 12px }
+  img { width:52px }
+  #note { margin-top:10px }
+}
+small { display:block; font:14px/1.7 system-ui; margin:18px auto 0 }
+</style>
+<canvas id="canvas" tabindex="0" inert></canvas>
+<main>
+ <section>
+  <img src="flower-192.png" alt="">
+  <h1>Dye Bloom</h1>
+  <div id="actions">
+   <button id="start" disabled>正在加载…</button>
+   <button id="fullscreen">全屏</button>
+  </div>
+  <small id="note" role="status">首次加载需要一点时间</small>
+ </section>
+</main>
+<div id="message" role="status" hidden></div>
+<script src="index.js"></script>
+<script>
+const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 0, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 7658216, "index.wasm": 39514754}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+const start = document.querySelector('#start');
+const note = document.querySelector('#note');
+const canvas = document.querySelector('canvas');
+const root = document.documentElement;
+const toggle = document.querySelector('#fullscreen');
+let choseMode = false;
+const message = document.querySelector('#message');
+let hideMessage;
+function showHelp() {
+  message.textContent = innerWidth < innerHeight ? '浏览器未开放全屏。请关闭竖排方向锁定，横过手机试试。' : '游戏已铺满可见区域，工具栏由浏览器控制。';
+  message.hidden = false;
+  clearTimeout(hideMessage);
+  hideMessage = setTimeout(() => message.hidden = true, 4000);
+}
+function inFullscreen() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+function syncFullscreen() {
+  toggle.textContent = inFullscreen() ? '退出全屏' : '全屏';
+  fitCanvas();
+}
+async function changeMode(manual = false) {
+  const exit = inFullscreen();
+  const action = exit ? document.exitFullscreen || document.webkitExitFullscreen :
+    root.requestFullscreen || root.webkitRequestFullscreen;
+  try {
+    if (!action) throw Error('Fullscreen unavailable');
+    await action.call(exit ? document : root);
+    syncFullscreen();
+  } catch {
+    if (manual && !exit) showHelp();
+  }
+}
+toggle.onclick = () => { choseMode = true; changeMode(true); };
+window.addEventListener('orientationchange', () => message.hidden = true);
+document.addEventListener('fullscreenchange',syncFullscreen);
+document.addEventListener('webkitfullscreenchange',syncFullscreen);
+const viewport = window.visualViewport;
+function fitCanvas() {
+  const w = Math.round(viewport?.width || innerWidth);
+  const h = Math.round(viewport?.height || innerHeight);
+  const scale = window.devicePixelRatio || 1;
+  canvas.style.width = `${w}px`;
+  canvas.style.height = `${h}px`;
+  if (canvas.width !== Math.round(w*scale)) canvas.width = Math.round(w*scale);
+  if (canvas.height !== Math.round(h*scale)) canvas.height = Math.round(h*scale);
+}
+fitCanvas();
+viewport?.addEventListener('resize',fitCanvas);
+window.addEventListener('resize',fitCanvas);
+window.addEventListener('pageshow',fitCanvas);
+function cacheGame() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'})
+    .catch(error => console.warn(error));
+}
+async function boot() {
+  const missing = Engine.getMissingFeatures({threads:false});
+  if (missing.length) throw Error(missing.join(', '));
+  const engine = new Engine(GODOT_CONFIG);
+  const key = window.AudioContext ? 'AudioContext' : 'webkitAudioContext';
+  const Context = window[key];
+  let audio;
+  if (Context) window[key] = new Proxy(Context, {
+    construct(target,args) { return audio = Reflect.construct(target,args); }
+  });
+  try {
+    await engine.startGame({onProgress(current,total) {
+      if (start.disabled && total > 0) start.textContent = `加载中 ${Math.min(99,Math.floor(100*current/total))}%`;
+    }});
+  } finally {
+    if (Context) window[key] = Context;
+  }
+  cacheGame();
+  start.disabled = false;
+  start.textContent = '点击开始';
+  note.textContent = /iPhone/.test(navigator.userAgent) ? '横过手机可尝试收起浏览器工具栏' : '轻触花枝，旋转花朵';
+  start.onclick = () => {
+    if (!choseMode && !inFullscreen()) changeMode();
+    if (audio?.state === 'suspended') audio.resume().catch(() => {});
+    canvas.inert = false;
+    canvas.focus();
+    document.body.append(toggle);
+    document.querySelector('main').remove();
+  };
+}
+boot().catch(error => {
+  console.error(error);
+  note.textContent = '加载失败，请检查网络或使用支持 WebGL 2 的浏览器。';
+  start.disabled = false;
+  start.textContent = '重新加载';
+  start.onclick = () => location.reload();
+});
+</script>
+</html>

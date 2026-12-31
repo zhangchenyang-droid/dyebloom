@@ -15,19 +15,32 @@ img { width:clamp(68px,17vh,135px); border-radius:28%; box-shadow:0 0 0 2px #fff
 h1 { font:normal clamp(30px,6vh,44px) Georgia,serif; letter-spacing:.06em; margin:4vh 0 5vh }
 button { cursor:pointer; color:#fff8dd; font-size:18px; letter-spacing:.15em; background:#176453; padding:15px 44px; border-radius:36px; border:2px solid #ecd194; box-shadow:0 5px 16px #23584b2b }
 button:disabled { opacity:.72; cursor:wait }
-#fullscreen { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right)); padding:10px 16px; background:#fff9e7; color:#164f43; font-size:15px; box-shadow:none }
+#actions { display:flex; gap:10px; justify-content:center; flex-wrap:wrap }
+#actions button { padding:13px 20px; font-size:16px }
+#fullscreen { background:#fff9e7; color:#164f43; box-shadow:none }
+body > #fullscreen { position:fixed; z-index:2; top:max(4px,env(safe-area-inset-top)); right:max(6px,env(safe-area-inset-right)); padding:6px 10px; font-size:13px; letter-spacing:0 }
+#message { position:fixed; z-index:3; top:18%; left:50%; transform:translateX(-50%); width:max-content; max-width:80vw; padding:10px 16px; border-radius:12px; background:#164f43; color:white; pointer-events:none; font:14px/1.5 system-ui }
+@media (orientation:landscape) and (max-height:450px) {
+  section { padding:10px 16px }
+  h1 { font-size:25px; margin:8px 0 12px }
+  img { width:52px }
+  #note { margin-top:10px }
+}
 small { display:block; font:14px/1.7 system-ui; margin:18px auto 0 }
 </style>
 <canvas id="canvas" tabindex="0" inert></canvas>
 <main>
- <button id="fullscreen">全屏</button>
  <section>
   <img src="flower-192.png" alt="">
   <h1>Dye Bloom</h1>
-  <button id="start" disabled>正在加载…</button>
+  <div id="actions">
+   <button id="start" disabled>正在加载…</button>
+   <button id="fullscreen">全屏</button>
+  </div>
   <small id="note" role="status">首次加载需要一点时间</small>
  </section>
 </main>
+<div id="message" role="status" hidden></div>
 <script src="index.js"></script>
 <script>
 const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 0, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 7658216, "index.wasm": 39514754}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
@@ -37,6 +50,14 @@ const canvas = document.querySelector('canvas');
 const root = document.documentElement;
 const toggle = document.querySelector('#fullscreen');
 let choseMode = false;
+const message = document.querySelector('#message');
+let hideMessage;
+function showHelp() {
+  message.textContent = innerWidth < innerHeight ? '浏览器未开放全屏。请关闭竖排方向锁定，横过手机试试。' : '游戏已铺满可见区域，工具栏由浏览器控制。';
+  message.hidden = false;
+  clearTimeout(hideMessage);
+  hideMessage = setTimeout(() => message.hidden = true, 4000);
+}
 function inFullscreen() {
   return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
 }
@@ -44,7 +65,7 @@ function syncFullscreen() {
   toggle.textContent = inFullscreen() ? '退出全屏' : '全屏';
   fitCanvas();
 }
-async function changeMode() {
+async function changeMode(manual = false) {
   const exit = inFullscreen();
   const action = exit ? document.exitFullscreen || document.webkitExitFullscreen :
     root.requestFullscreen || root.webkitRequestFullscreen;
@@ -53,10 +74,11 @@ async function changeMode() {
     await action.call(exit ? document : root);
     syncFullscreen();
   } catch {
-    if (!exit) note.textContent = '当前浏览器未开放全屏，可直接开始游戏。';
+    if (manual && !exit) showHelp();
   }
 }
-toggle.onclick = () => { choseMode = true; changeMode(); };
+toggle.onclick = () => { choseMode = true; changeMode(true); };
+window.addEventListener('orientationchange', () => message.hidden = true);
 document.addEventListener('fullscreenchange',syncFullscreen);
 document.addEventListener('webkitfullscreenchange',syncFullscreen);
 const viewport = window.visualViewport;
@@ -98,12 +120,13 @@ async function boot() {
   cacheGame();
   start.disabled = false;
   start.textContent = '点击开始';
-  if (note.textContent === '首次加载需要一点时间') note.textContent = '轻触花枝，旋转花朵';
+  note.textContent = /iPhone/.test(navigator.userAgent) ? '横过手机可尝试收起浏览器工具栏' : '轻触花枝，旋转花朵';
   start.onclick = () => {
     if (!choseMode && !inFullscreen()) changeMode();
     if (audio?.state === 'suspended') audio.resume().catch(() => {});
     canvas.inert = false;
     canvas.focus();
+    document.body.append(toggle);
     document.querySelector('main').remove();
   };
 }
