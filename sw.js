@@ -1,6 +1,6 @@
 // Contract: Tools/GodotBuild/WEB.md
 const prefix = 'dyebloom-pages-';
-const cacheName = prefix + 'bd256dde3921b682e9ba';
+const cacheName = prefix + 'df6341333de0f5dfdda3';
 const assets = ["index.html", "play.html", "index.js", "index.wasm", "index.pck", "index.audio.worklet.js", "index.audio.position.worklet.js", "flower-192.png"];
 const base = self.registration.scope;
 self.addEventListener('install', event => {

@@ -20,7 +20,7 @@ button:disabled { opacity:.72; cursor:wait }
 #fullscreen { background:#fff9e7; color:#164f43; box-shadow:none }
 body > #fullscreen { position:fixed; z-index:2; top:max(4px,env(safe-area-inset-top)); right:max(6px,env(safe-area-inset-right)); padding:6px 10px; font-size:13px; letter-spacing:0 }
 #message { position:fixed; z-index:3; top:18%; left:50%; transform:translateX(-50%); width:max-content; max-width:80vw; padding:10px 16px; border-radius:12px; background:#164f43; color:white; pointer-events:none; font:14px/1.5 system-ui }
-@media (orientation:landscape) and (max-height:450px) {
+@media (max-height:450px) {
   section { padding:10px 16px }
   h1 { font-size:25px; margin:8px 0 12px }
   img { width:52px }
@@ -53,7 +53,7 @@ let choseMode = false;
 const message = document.querySelector('#message');
 let hideMessage;
 function showHelp() {
-  message.textContent = innerWidth < innerHeight ? '浏览器未开放全屏。请关闭竖排方向锁定，横过手机试试。' : '游戏已铺满可见区域，工具栏由浏览器控制。';
+  message.textContent = '浏览器不支持网页全屏，可继续竖屏游玩。';
   message.hidden = false;
   clearTimeout(hideMessage);
   hideMessage = setTimeout(() => message.hidden = true, 4000);
@@ -73,6 +73,9 @@ async function changeMode(manual = false) {
     if (!action) throw Error('Fullscreen unavailable');
     await action.call(exit ? document : root);
     syncFullscreen();
+    if (!exit && inFullscreen() && matchMedia('(pointer: coarse)').matches && screen.orientation?.lock) {
+      try { await screen.orientation.lock('portrait'); } catch {}
+    }
   } catch {
     if (manual && !exit) showHelp();
   }
@@ -120,7 +123,7 @@ async function boot() {
   cacheGame();
   start.disabled = false;
   start.textContent = '点击开始';
-  note.textContent = /iPhone/.test(navigator.userAgent) ? '横过手机可尝试收起浏览器工具栏' : '轻触花枝，旋转花朵';
+  note.textContent = '轻触花枝，旋转花朵';
   start.onclick = () => {
     if (!choseMode && !inFullscreen()) changeMode();
     if (audio?.state === 'suspended') audio.resume().catch(() => {});
