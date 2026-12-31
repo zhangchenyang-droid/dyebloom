@@ -66,7 +66,7 @@ async function boot() {
   });
   try {
     await engine.startGame({onProgress(current,total) {
-      if (total > 0) start.textContent = `加载中 ${Math.min(99,Math.floor(100*current/total))}%`;
+      if (start.disabled && total > 0) start.textContent = `加载中 ${Math.min(99,Math.floor(100*current/total))}%`;
     }});
   } finally {
     if (Context) window[key] = Context;
