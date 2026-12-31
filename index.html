@@ -15,6 +15,8 @@ img { width:clamp(68px,17vh,135px); border-radius:28%; box-shadow:0 0 0 2px #fff
 h1 { font:normal clamp(30px,6vh,44px) Georgia,serif; letter-spacing:.06em; margin:4vh 0 5vh }
 button { cursor:pointer; color:#fff8dd; font-size:18px; letter-spacing:.15em; background:#176453; padding:15px 44px; border-radius:36px; border:2px solid #ecd194; box-shadow:0 5px 16px #23584b2b }
 button:disabled { opacity:.72; cursor:wait }
+#retry { display:block; margin:12px auto 0; padding:10px 18px; font-size:15px }
+#retry[hidden] { display:none }
 @media (max-height:450px) {
   section { padding:10px 16px }
   h1 { font-size:25px; margin:8px 0 12px }
@@ -30,14 +32,48 @@ small { display:block; font:14px/1.7 system-ui; margin:18px auto 0 }
   <h1>Dye Bloom</h1>
   <button id="start" disabled>正在加载…</button>
   <small id="note" role="status">首次加载需要一点时间</small>
+  <button id="retry" hidden>重新加载</button>
  </section>
 </main>
-<script src="index.js"></script>
 <script>
 const GODOT_CONFIG = {"args": [], "canvasResizePolicy": 0, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 7658552, "index.wasm": 39514754}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
 const start = document.querySelector('#start');
 const note = document.querySelector('#note');
 const canvas = document.querySelector('canvas');
+const retry = document.querySelector('#retry');
+retry.onclick = () => location.reload();
+let timer;
+let finished = false;
+let stage = '启动程序';
+function stalled() {
+  if (finished) return;
+  retry.hidden = false;
+  if (!navigator.onLine) note.textContent = '当前已离线，请联网后重试。';
+  else if (stage === '初始化') note.textContent = '游戏启动时间较长。可继续等待，或在系统浏览器中重试。';
+  else note.textContent = `${stage}下载已连续 20 秒没有进展。可切换 Wi-Fi 或手机流量后重试。`;
+}
+function watchProgress() {
+  clearTimeout(timer);
+  retry.hidden = true;
+  timer = setTimeout(stalled,20000);
+}
+function failure(text) {
+  if (finished) return;
+  finished = true;
+  clearTimeout(timer);
+  start.hidden = true;
+  note.textContent = text;
+  retry.hidden = false;
+}
+watchProgress();
+const loader = document.createElement('script');
+loader.src = 'index.js';
+loader.onerror = () => failure('启动程序下载失败，请检查网络后重试。');
+loader.onload = () => boot().catch(error => {
+  console.error(error);
+  failure(stage === '初始化' ? '游戏启动失败，请用系统浏览器重试。' : '游戏加载失败，请检查网络或用系统浏览器重试。');
+});
+document.head.append(loader);
 async function startAndroidFullscreen() {
   if (navigator.userAgentData?.platform !== 'Android' && !/Android/i.test(navigator.userAgent)) return;
   const root = document.documentElement;
@@ -72,8 +108,11 @@ function cacheGame() {
     .catch(error => console.warn(error));
 }
 async function boot() {
+  if (typeof Engine === 'undefined' || !window.WebAssembly) return failure('浏览器无法运行游戏引擎，请使用最新版 Safari 或 Chrome。');
   const missing = Engine.getMissingFeatures({threads:false});
-  if (missing.length) throw Error(missing.join(', '));
+  if (missing.length) return failure(`浏览器缺少 ${missing.map(item => item.split(' - ')[0]).join('、')}，请换用系统浏览器。`);
+  stage = '游戏文件';
+  watchProgress();
   const engine = new Engine(GODOT_CONFIG);
   const key = window.AudioContext ? 'AudioContext' : 'webkitAudioContext';
   const Context = window[key];
@@ -83,11 +122,24 @@ async function boot() {
   });
   try {
     await engine.startGame({onProgress(current,total) {
-      if (start.disabled && total > 0) start.textContent = `加载中 ${Math.min(99,Math.floor(100*current/total))}%`;
+      if (finished || total <= 0) return;
+      watchProgress();
+      if (current >= total) {
+        stage = '初始化';
+        start.textContent = '正在启动…';
+        note.textContent = '下载完成，正在准备游戏';
+      } else {
+        stage = '游戏文件';
+        start.textContent = `加载中 ${Math.floor(100*current/total)}%`;
+        note.textContent = '正在下载游戏引擎和资源';
+      }
     }});
   } finally {
     if (Context) window[key] = Context;
   }
+  finished = true;
+  clearTimeout(timer);
+  retry.remove();
   cacheGame();
   start.disabled = false;
   start.textContent = '开始游戏';
@@ -100,12 +152,5 @@ async function boot() {
     document.querySelector('main').remove();
   };
 }
-boot().catch(error => {
-  console.error(error);
-  note.textContent = '加载失败，请检查网络或使用支持 WebGL 2 的浏览器。';
-  start.disabled = false;
-  start.textContent = '重新加载';
-  start.onclick = () => location.reload();
-});
 </script>
 </html>
